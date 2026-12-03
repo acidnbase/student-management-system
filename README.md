@@ -71,10 +71,3 @@ Open your browser at `http://localhost:5000` (health check available at `http://
 | `POST` | `/delete/<id>` | Delete a student record |
 | `GET` | `/health` | JSON health & NeonDB connectivity check |
 
-## Ready for Next DevOps Steps
-
-This codebase is structured for incremental DevOps adoption:
-- `create_app()` factory and `app` WSGI object (`gunicorn -b 0.0.0.0:5000 app:app`)
-- 12-factor configuration via environment variables (`.env` locally, secrets in CI/CD & runtime)
-- `/health` endpoint for container healthchecks and Kubernetes probes
-- `.gitignore` pre-configured to exclude `.env` and `.venv/`
