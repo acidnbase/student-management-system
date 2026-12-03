@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Add Student · Student Management System</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="{{ url_for('index') }}" class="brand">
+        <span class="brand-mark">SM</span>
+        <span>
+          Student Management
+          <span class="brand-sub">Flask · NeonDB PostgreSQL</span>
+        </span>
+      </a>
+      <a href="{{ url_for('index') }}" class="btn btn-secondary">View All Students</a>
+    </div>
+  </header>
+
+  <main class="container container-narrow">
+    <a href="{{ url_for('index') }}" class="back-link">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="19" y1="12" x2="5" y2="12"></line>
+        <polyline points="12 19 5 12 12 5"></polyline>
+      </svg>
+      Back to Student Directory
+    </a>
+
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Add New Student</h1>
+        <p class="page-subtitle">Enter the student's details below to enroll them in the system.</p>
+      </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="alert-stack" role="status" aria-live="polite">
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category if category in ['success', 'warning', 'error'] else 'warning' }}">
+              <span>{{ message }}</span>
+              <button type="button" class="alert-close" aria-label="Dismiss message" onclick="this.parentElement.remove()">&times;</button>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <section class="card card-padded">
+      <form method="post" action="{{ url_for('add_student') }}" class="form-grid" novalidate>
+        <div class="form-group">
+          <label for="name" class="form-label">
+            Full Name <span class="required-mark">*</span>
+          </label>
+          <input
+            type="text"
+            id="name"
+            name="name"
+            class="input"
+            value="{{ form_data.name }}"
+            placeholder="e.g., Aarav Sharma"
+            maxlength="120"
+            required
+            aria-invalid="{{ 'true' if errors.get('name') else 'false' }}"
+          />
+          {% if errors.get('name') %}
+            <span class="field-error">{{ errors.get('name') }}</span>
+          {% endif %}
+        </div>
+
+        <div class="form-group">
+          <label for="email" class="form-label">
+            Email Address <span class="required-mark">*</span>
+          </label>
+          <input
+            type="email"
+            id="email"
+            name="email"
+            class="input"
+            value="{{ form_data.email }}"
+            placeholder="e.g., aarav.sharma@university.edu"
+            maxlength="150"
+            required
+            aria-invalid="{{ 'true' if errors.get('email') else 'false' }}"
+          />
+          {% if errors.get('email') %}
+            <span class="field-error">{{ errors.get('email') }}</span>
+          {% else %}
+            <span class="field-hint">Must be unique per student.</span>
+          {% endif %}
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="course" class="form-label">
+              Course / Program <span class="required-mark">*</span>
+            </label>
+            <input
+              type="text"
+              id="course"
+              name="course"
+              list="course-options"
+              class="input"
+              value="{{ form_data.course }}"
+              placeholder="e.g., Computer Science"
+              maxlength="100"
+              required
+              aria-invalid="{{ 'true' if errors.get('course') else 'false' }}"
+            />
+            <datalist id="course-options">
+              {% for option in course_suggestions %}
+                <option value="{{ option }}"></option>
+              {% endfor %}
+            </datalist>
+            {% if errors.get('course') %}
+              <span class="field-error">{{ errors.get('course') }}</span>
+            {% endif %}
+          </div>
+
+          <div class="form-group">
+            <label for="age" class="form-label">
+              Age <span class="required-mark">*</span>
+            </label>
+            <input
+              type="number"
+              id="age"
+              name="age"
+              class="input"
+              value="{{ form_data.age }}"
+              placeholder="e.g., 20"
+              min="10"
+              max="120"
+              required
+              aria-invalid="{{ 'true' if errors.get('age') else 'false' }}"
+            />
+            {% if errors.get('age') %}
+              <span class="field-error">{{ errors.get('age') }}</span>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <a href="{{ url_for('index') }}" class="btn btn-secondary">Cancel</a>
+          <button type="submit" class="btn btn-primary">Save Student</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

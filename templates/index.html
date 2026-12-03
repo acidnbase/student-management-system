@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Management System</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="{{ url_for('index') }}" class="brand">
+        <span class="brand-mark">SM</span>
+        <span>
+          Student Management
+          <span class="brand-sub">Flask · NeonDB PostgreSQL</span>
+        </span>
+      </a>
+      <a href="{{ url_for('add_student') }}" class="btn btn-primary">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        Add Student
+      </a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Student Directory</h1>
+        <p class="page-subtitle">Manage enrolled students, update academic details, or search by name.</p>
+      </div>
+      <span class="stat-pill">
+        {% if search_query %}
+          {{ student_count }} matching {{ 'student' if student_count == 1 else 'students' }}
+        {% else %}
+          {{ student_count }} total {{ 'student' if student_count == 1 else 'students' }}
+        {% endif %}
+      </span>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="alert-stack" role="status" aria-live="polite">
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category if category in ['success', 'warning', 'error'] else 'warning' }}">
+              <span>{{ message }}</span>
+              <button type="button" class="alert-close" aria-label="Dismiss message" onclick="this.parentElement.remove()">&times;</button>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% if db_error %}
+      <div class="alert-stack">
+        <div class="alert alert-error">
+          <div>
+            <strong>Database connection required:</strong> {{ db_error }}
+          </div>
+        </div>
+      </div>
+    {% endif %}
+
+    <section class="card">
+      <div class="toolbar">
+        <form class="search-form" method="get" action="{{ url_for('index') }}">
+          <div class="search-input-wrap">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              type="search"
+              name="q"
+              value="{{ search_query }}"
+              class="input input-search"
+              placeholder="Search students by name..."
+              aria-label="Search students by name"
+            />
+          </div>
+          <button type="submit" class="btn btn-secondary">Search</button>
+          {% if search_query %}
+            <a href="{{ url_for('index') }}" class="btn btn-secondary">Clear</a>
+          {% endif %}
+        </form>
+      </div>
+
+      {% if students %}
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Email</th>
+                <th>Course</th>
+                <th>Age</th>
+                <th class="actions-head">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for student in students %}
+                {% set parts = student.name.split() %}
+                {% set initials = (parts[0][0] ~ (parts[-1][0] if parts|length > 1 else ''))|upper %}
+                <tr>
+                  <td>
+                    <div class="student-cell">
+                      <span class="avatar" aria-hidden="true">{{ initials }}</span>
+                      <div>
+                        <div class="student-name">{{ student.name }}</div>
+                        <div class="student-id">ID #{{ student.id }}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <a class="email-link" href="mailto:{{ student.email }}">{{ student.email }}</a>
+                  </td>
+                  <td>
+                    <span class="course-badge">{{ student.course }}</span>
+                  </td>
+                  <td class="num-col">{{ student.age }}</td>
+                  <td>
+                    <div class="actions-cell">
+                      <a
+                        href="{{ url_for('edit_student', student_id=student.id) }}"
+                        class="btn btn-secondary btn-sm"
+                      >
+                        Edit
+                      </a>
+                      <form
+                        method="post"
+                        action="{{ url_for('delete_student', student_id=student.id) }}"
+                        class="delete-form"
+                        data-student-name="{{ student.name }}"
+                      >
+                        {% if search_query %}
+                          <input type="hidden" name="q" value="{{ search_query }}" />
+                        {% endif %}
+                        <button type="submit" class="btn btn-danger-outline btn-sm">
+                          Delete
+                        </button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="empty-state">
+          <div class="empty-icon" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+          </div>
+          {% if search_query %}
+            <h3>No students match "{{ search_query }}"</h3>
+            <p>Try a different name or clear your search filter to see everyone.</p>
+            <a href="{{ url_for('index') }}" class="btn btn-secondary">Reset Search</a>
+          {% else %}
+            <h3>No students enrolled yet</h3>
+            <p>Get started by adding your first student record to NeonDB.</p>
+            <a href="{{ url_for('add_student') }}" class="btn btn-primary">Add First Student</a>
+          {% endif %}
+        </div>
+      {% endif %}
+    </section>
+  </main>
+
+  <div id="deleteModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+    <div class="modal-dialog">
+      <h2 id="deleteModalTitle" class="modal-title">Delete student record?</h2>
+      <p id="deleteModalBody" class="modal-body">
+        This action will permanently remove the student from the database.
+      </p>
+      <div class="modal-actions">
+        <button type="button" id="cancelDeleteBtn" class="btn btn-secondary">Cancel</button>
+        <button type="button" id="confirmDeleteBtn" class="btn btn-danger">Delete Student</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const modal = document.getElementById("deleteModal");
+      const modalBody = document.getElementById("deleteModalBody");
+      const cancelBtn = document.getElementById("cancelDeleteBtn");
+      const confirmBtn = document.getElementById("confirmDeleteBtn");
+      let pendingForm = null;
+
+      function closeModal() {
+        modal.classList.remove("open");
+        pendingForm = null;
+      }
+
+      document.querySelectorAll(".delete-form").forEach(function (form) {
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          pendingForm = form;
+          const name = form.getAttribute("data-student-name") || "this student";
+          modalBody.textContent =
+            'Are you sure you want to permanently delete "' + name + '"? This cannot be undone.';
+          modal.classList.add("open");
+          cancelBtn.focus();
+        });
+      });
+
+      cancelBtn.addEventListener("click", closeModal);
+
+      confirmBtn.addEventListener("click", function () {
+        if (pendingForm) {
+          pendingForm.submit();
+        }
+      });
+
+      modal.addEventListener("click", function (event) {
+        if (event.target === modal) {
+          closeModal();
+        }
+      });
+
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && modal.classList.contains("open")) {
+          closeModal();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
