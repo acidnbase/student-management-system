@@ -36,6 +36,49 @@ COURSE_SUGGESTIONS = (
 )
 
 
+def _validate_config(testing: bool = False) -> dict[str, str]:
+    """Validate required environment variables on startup (12-Factor Fail-Fast)."""
+    app_env = os.getenv("APP_ENV", "production").lower()
+    is_testing = testing or app_env == "testing"
+
+    secret_key = os.getenv("SECRET_KEY") or os.getenv("FLASK_SECRET_KEY")
+    database_url = os.getenv("DATABASE_URL")
+
+    if is_testing:
+        return {
+            "APP_ENV": "testing",
+            "SECRET_KEY": secret_key or "test-secret-key",
+            "DATABASE_URL": database_url or "",
+        }
+
+    missing = []
+    if not database_url:
+        missing.append("DATABASE_URL")
+    if not secret_key:
+        missing.append("SECRET_KEY")
+
+    if missing:
+        raise RuntimeError(
+            f"Startup aborted: missing required environment variables: {', '.join(missing)}"
+        )
+
+    insecure_defaults = {
+        "change-me-to-a-random-secret-key",
+        "dev-only-secret-key-change-before-production",
+        "dev",
+    }
+    if app_env == "production" and secret_key in insecure_defaults:
+        raise RuntimeError(
+            "Startup aborted: insecure default SECRET_KEY detected in production."
+        )
+
+    return {
+        "APP_ENV": app_env,
+        "SECRET_KEY": secret_key,
+        "DATABASE_URL": database_url,
+    }
+
+
 def _validate_student_form(form_data: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
     """Validate and normalize student form inputs shared across add and edit."""
     name = str(form_data.get("name", "")).strip()
@@ -80,13 +123,21 @@ def _validate_student_form(form_data: dict[str, Any]) -> tuple[dict[str, Any], d
     return cleaned, errors
 
 
-def create_app(*, init_database: bool = True) -> Flask:
+def create_app(
+    test_config: dict[str, Any] | None = None,
+    *,
+    init_database: bool = True,
+) -> Flask:
     """Create and configure the Flask application instance."""
     app = Flask(__name__)
-    app.config["SECRET_KEY"] = os.getenv(
-        "FLASK_SECRET_KEY",
-        "dev-only-secret-key-change-before-production",
-    )
+
+    is_testing = bool(test_config and test_config.get("TESTING"))
+    validated = _validate_config(testing=is_testing)
+    app.config["SECRET_KEY"] = validated["SECRET_KEY"]
+    app.config["APP_ENV"] = validated["APP_ENV"]
+
+    if test_config:
+        app.config.update(test_config)
 
     logging.basicConfig(
         level=os.getenv("LOG_LEVEL", "INFO").upper(),
@@ -299,10 +350,8 @@ def create_app(*, init_database: bool = True) -> Flask:
     return app
 
 
-app = create_app()
-
-
 if __name__ == "__main__":
+    application = create_app()
     port = int(os.getenv("PORT", "5000"))
     debug = os.getenv("FLASK_DEBUG", "true").lower() == "true"
-    app.run(host="0.0.0.0", port=port, debug=debug)
+    application.run(host="0.0.0.0", port=port, debug=debug)
