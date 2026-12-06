@@ -25,4 +25,4 @@ USER appuser
 EXPOSE 5000
 
 #9. Start Flask using Gunicorn
-CMD ["gunicorn","--bind","0.0.0.0:5000","--workers","2","app:create_app()"]
+CMD ["sh","-c","gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 2 app:create_app()"]
