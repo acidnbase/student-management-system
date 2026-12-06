@@ -1,0 +1,33 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: student_db
+    environment:
+      POSTGRES_USER: student_admin
+      POSTGRES_PASSWORD: localdevpassword
+      POSTGRES_DB: student_management
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U student_admin -d student_management"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+  
+  web:
+    build: .
+    container_name: student_web
+    ports:
+      - "5000:5000"
+    environment:
+      DATABASE_URL: postgresql://student_admin:localdevpassword@db:5432/student_management?sslmode=disable
+      FLASK_ENV: production
+      SECRET_KEY: local-dev-secret-secret-key 
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data: 
