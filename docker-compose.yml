@@ -22,6 +22,7 @@ services:
     ports:
       - "5000:5000"
     environment:
+      APP_ENV: development
       DATABASE_URL: postgresql://student_admin:localdevpassword@db:5432/student_management?sslmode=disable
       FLASK_ENV: production
       SECRET_KEY: local-dev-secret-secret-key 
