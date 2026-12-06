@@ -23,7 +23,7 @@ def _normalize_database_url(raw_url: str) -> str:
     """Normalize PostgreSQL URL and enforce SSL for remote NeonDB hosts."""
     url = raw_url.strip()
     if url.startswith("postgres://"):
-        url = "postgresql://" + url[len("postgres://") :]
+        url = "postgresql://" + url[len("postgres://"):]
 
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
