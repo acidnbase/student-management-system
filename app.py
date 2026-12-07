@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import time
 from typing import Any
 
 from dotenv import load_dotenv
@@ -18,6 +19,7 @@ from flask import (
     request,
     url_for,
 )
+from prometheus_flask_exporter import PrometheusMetrics
 
 import database
 
@@ -67,6 +69,7 @@ def _validate_config(testing: bool = False) -> dict[str, str]:
         "dev-only-secret-key-change-before-production",
         "dev",
     }
+
     if app_env == "production" and secret_key in insecure_defaults:
         raise RuntimeError(
             "Startup aborted: insecure default SECRET_KEY detected in production."
@@ -79,7 +82,9 @@ def _validate_config(testing: bool = False) -> dict[str, str]:
     }
 
 
-def _validate_student_form(form_data: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
+def _validate_student_form(
+    form_data: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, str]]:
     """Validate and normalize student form inputs shared across add and edit."""
     name = str(form_data.get("name", "")).strip()
     email = str(form_data.get("email", "")).strip().lower()
@@ -104,6 +109,7 @@ def _validate_student_form(form_data: dict[str, Any]) -> tuple[dict[str, Any], d
         errors["course"] = "Course must be between 2 and 100 characters."
 
     age: int | None = None
+
     if not age_raw:
         errors["age"] = "Age is required."
     else:
@@ -120,6 +126,7 @@ def _validate_student_form(form_data: dict[str, Any]) -> tuple[dict[str, Any], d
         "course": course,
         "age": age if age is not None else age_raw,
     }
+
     return cleaned, errors
 
 
@@ -133,17 +140,32 @@ def create_app(
 
     is_testing = bool(test_config and test_config.get("TESTING"))
     validated = _validate_config(testing=is_testing)
+
     app.config["SECRET_KEY"] = validated["SECRET_KEY"]
     app.config["APP_ENV"] = validated["APP_ENV"]
 
     if test_config:
         app.config.update(test_config)
 
+    # --------------------------------------------------
+    # PROMETHEUS METRICS CONFIGURATION
+    # --------------------------------------------------
+    # Expose /metrics for Prometheus scraping while avoiding
+    # duplicate registry collisions during pytest runs.
+    if validated["APP_ENV"] != "testing" and not app.config.get("TESTING", False):
+        PrometheusMetrics(app, group_by="endpoint")
+
+    # --------------------------------------------------
+    # LOGGING CONFIGURATION
+    # --------------------------------------------------
     logging.basicConfig(
         level=os.getenv("LOG_LEVEL", "INFO").upper(),
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
+    # --------------------------------------------------
+    # DATABASE INITIALIZATION
+    # --------------------------------------------------
     if init_database and os.getenv("AUTO_INIT_DB", "true").lower() == "true":
         try:
             database.init_db()
@@ -151,7 +173,9 @@ def create_app(
         except database.DatabaseConfigurationError as exc:
             app.logger.warning("Skipping auto schema init: %s", exc)
         except Exception as exc:  # noqa: BLE001
-            app.logger.error("Could not initialize database schema at startup: %s", exc)
+            app.logger.error(
+                "Could not initialize database schema at startup: %s", exc
+            )
 
     @app.cli.command("init-db")
     def init_db_command() -> None:
@@ -159,6 +183,32 @@ def create_app(
         database.init_db()
         print("Database initialized successfully.")
 
+    # --------------------------------------------------
+    # SRE: REQUEST LATENCY MONITORING HOOKS
+    # --------------------------------------------------
+    @app.before_request
+    def _start_timer() -> None:
+        """Record request start time."""
+        request._start_time = time.perf_counter()
+
+    @app.after_request
+    def _log_request(response):
+        """Log HTTP request details and processing latency."""
+        if request.path != "/metrics":
+            start = getattr(request, "_start_time", time.perf_counter())
+            elapsed_ms = (time.perf_counter() - start) * 1000
+            app.logger.info(
+                "method=%s path=%s status=%s duration_ms=%.2f",
+                request.method,
+                request.path,
+                response.status_code,
+                elapsed_ms,
+            )
+        return response
+
+    # --------------------------------------------------
+    # HOME / STUDENT LIST ROUTE
+    # --------------------------------------------------
     @app.get("/")
     def index():
         search_query = request.args.get("q", "").strip()
@@ -166,7 +216,9 @@ def create_app(
         students: list[dict[str, Any]] = []
 
         try:
-            students = database.get_all_students(search_query=search_query or None)
+            students = database.get_all_students(
+                search_query=search_query or None
+            )
         except database.DatabaseConfigurationError as exc:
             db_error = str(exc)
         except Exception as exc:  # noqa: BLE001
@@ -181,9 +233,17 @@ def create_app(
             db_error=db_error,
         )
 
+    # --------------------------------------------------
+    # ADD STUDENT ROUTE
+    # --------------------------------------------------
     @app.route("/add", methods=["GET", "POST"])
     def add_student():
-        form_data: dict[str, Any] = {"name": "", "email": "", "course": "", "age": ""}
+        form_data: dict[str, Any] = {
+            "name": "",
+            "email": "",
+            "course": "",
+            "age": "",
+        }
         errors: dict[str, str] = {}
 
         if request.method == "POST":
@@ -237,6 +297,9 @@ def create_app(
             course_suggestions=COURSE_SUGGESTIONS,
         )
 
+    # --------------------------------------------------
+    # EDIT STUDENT ROUTE
+    # --------------------------------------------------
     @app.route("/edit/<int:student_id>", methods=["GET", "POST"])
     def edit_student(student_id: int):
         try:
@@ -288,7 +351,9 @@ def create_app(
                         409,
                     )
                 except Exception as exc:  # noqa: BLE001
-                    app.logger.exception("Failed to update student %s", student_id)
+                    app.logger.exception(
+                        "Failed to update student %s", student_id
+                    )
                     flash(f"Could not update student: {exc}", "error")
 
             return (
@@ -310,27 +375,39 @@ def create_app(
             course_suggestions=COURSE_SUGGESTIONS,
         )
 
+    # --------------------------------------------------
+    # DELETE STUDENT ROUTE
+    # --------------------------------------------------
     @app.post("/delete/<int:student_id>")
     def delete_student(student_id: int):
         search_query = request.form.get("q", "").strip()
+
         try:
             deleted = database.delete_student(student_id)
             if deleted:
                 flash("Student record deleted.", "success")
             else:
-                flash("Student record was not found or already deleted.", "warning")
+                flash(
+                    "Student record was not found or already deleted.",
+                    "warning",
+                )
         except Exception as exc:  # noqa: BLE001
             app.logger.exception("Failed to delete student %s", student_id)
             flash(f"Could not delete student: {exc}", "error")
 
         if search_query:
             return redirect(url_for("index", q=search_query))
+
         return redirect(url_for("index"))
 
+    # --------------------------------------------------
+    # HEALTH CHECK ROUTE
+    # --------------------------------------------------
     @app.get("/health")
     def health():
         ok, detail = database.check_db_health()
         status_code = 200 if ok else 503
+
         return (
             jsonify(
                 {
@@ -342,16 +419,31 @@ def create_app(
             status_code,
         )
 
+    # --------------------------------------------------
+    # ERROR HANDLER
+    # --------------------------------------------------
     @app.errorhandler(404)
     def not_found(_error):
-        flash("The requested student record or page was not found.", "warning")
+        flash(
+            "The requested student record or page was not found.",
+            "warning",
+        )
         return redirect(url_for("index"))
 
     return app
 
 
+# --------------------------------------------------
+# APPLICATION ENTRY POINT
+# --------------------------------------------------
 if __name__ == "__main__":
     application = create_app()
+
     port = int(os.getenv("PORT", "5000"))
     debug = os.getenv("FLASK_DEBUG", "true").lower() == "true"
-    application.run(host="0.0.0.0", port=port, debug=debug)
+
+    application.run(
+        host="0.0.0.0",
+        port=port,
+        debug=debug,
+    )
