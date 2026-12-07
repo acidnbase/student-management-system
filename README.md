@@ -1,7 +1,3 @@
-Here is a complete, recruiter- and engineer-ready `README.md` tailored specifically to the architecture, engineering decisions, and 6-phase DevOps/SRE implementation you built for this project.
-
-Copy and paste this into your `README.md` file:
-
 ```markdown
 # 3-Tier Student Management System — End-to-End DevOps & SRE Pipeline
 
