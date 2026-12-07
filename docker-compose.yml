@@ -11,11 +11,11 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL","pg_isready -U student_admin -d student_management"]
+      test: ["CMD-SHELL", "pg_isready -U student_admin -d student_management"]
       interval: 5s
       timeout: 5s
       retries: 5
-  
+
   web:
     build: .
     container_name: student_web
@@ -24,11 +24,34 @@ services:
     environment:
       APP_ENV: development
       DATABASE_URL: postgresql://student_admin:localdevpassword@db:5432/student_management?sslmode=disable
-      FLASK_ENV: production
-      SECRET_KEY: local-dev-secret-secret-key 
+      SECRET_KEY: local-dev-secret-secret-key
     depends_on:
       db:
         condition: service_healthy
 
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: student_prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - web
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: student_grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: adminpassword
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
 volumes:
-  postgres_data: 
+  postgres_data:
+  grafana_data:
